@@ -55,10 +55,50 @@ $f = find_products('کاپشن', ['size' => '3xl', 'color' => 'قرمز']);
 $ok('search filter', $f['ids'] === [$ids['jacket']] && $f['exact'], $f);
 $f = find_products('کاپشن', ['color' => 'بنفش']);
 $ok('no exact match says so', !$f['exact'] && count($f['ids']) === 2, $f);
-$ok('sold out not offered', find_products('شلوار')['ids'] === [], find_products('شلوار'));
+$ok('sold out not offered', !in_array($ids['out'], find_products('شلوار')['ids'], true), find_products('شلوار'));
 $ok('max price', find_products('', ['max_price' => 200000])['ids'] === [$ids['hat']], find_products('', ['max_price' => 200000]));
 $c = compare_garment($b, ['پهنا' => 35, 'قد' => 45]);
 $ok('size arithmetic', $c['closest_size'] === '۴۰' && $c['good_match'] && $c['in_stock_colors'] === ['کرم'], $c);
+
+/* answers are checked against the inventory */
+$cal = product($ids['california']);
+foreach ([
+    ['آره، زردش تو سایز ۶۰ موجوده.', 'زرد سایز ۶۰ دارین؟', true],
+    ['بله موجوده.', 'زرد سایز ۶۰ دارین؟', true],
+    ['آره، سایز ۶۰ زردش رو داریم، می‌خواین؟', '', true],
+    ['زرد و صورتی رو تو سایز ۶۰ داریم.', '', true],
+    ['زردش رو داریم، سایز ۶۰.', 'زرد سایز ۶۰ دارین؟', false],
+    ['زرد سایز ۶۵ و صورتی سایز ۶۰ موجوده.', 'زرد سایز ۶۰ دارین؟', false],
+    ['سایز ۶۵ زرد و سایز ۶۰ صورتی رو داریم.', '', false],
+    ['زردش تو سایز ۶۰ تموم شده، ولی سایز ۶۵ش رو داریم.', 'زرد سایز ۶۰ دارین؟', false],
+    ['نه، نداریم. زردش فقط ۶۵ داره و صورتیش ۶۰.', 'زرد سایز ۶۰ دارین؟', false],
+    ['زرد فقط ۶۵ رو داریم، سایز ۶۰ رو تموم کردیم. صورتیش تو سایز ۶۰ موجوده.', 'زرد سایز ۶۰ دارین؟', false],
+    ['زردِ این هودی فقط سایز ۶۵ رو داره و سایز ۶۰ زرش تموم شده، ولی صورتیش سایز ۶۰ رو داره.', 'زرد سایز ۶۰ دارین؟', false],
+    ['زرد و صورتی سایز ۶۵ موجوده.', '', true],
+    ['زرد سایز ۶۵ نداریم.', '', true],
+    ['مشکی این مدل رو داریم.', '', true],
+    ['برای قد ۱۲۰ سانت، سایز ۶۰ بهتره. زردش رو می‌خواین؟', 'زرد دارین؟', false],
+    ['رنگش زرده و روش یه نوشتهٔ سفید داره.', 'چه رنگیه؟', false],
+    ['قیمتش ۷۹۰ هزار تومنه.', 'قیمت زرد سایز ۶۵؟', false],
+] as [$line, $q, $bad]) {
+    $wrong = false_claims($line, $q, [$cal], $cal);
+    $ok("claim: $line", (bool) $wrong === $bad, $wrong);
+}
+$ok('notes removed', without_notes("پرسیده «زرد چی؟» یعنی محصول (شناسه ۵۳). in_stock: [...]\nپاسخ: زردش سایز ۶۵ هست.") === 'زردش سایز ۶۵ هست.');
+$ok('notes without an answer rejected', without_notes('مشتری پرسیده زرد دارد یا نه. اطلاعات زنده را ببینیم') === '');
+$ok('plain answer untouched', without_notes('سفارشتون تو راهه، شماره سفارش ۵۳ هست.') === 'سفارشتون تو راهه، شماره سفارش ۵۳ هست.');
+$f = find_products('دورس TINY');
+$ok('print word finds the product', $f['ids'][0] === $ids['tiny'], $f);
+$f = find_products('سویشرت TINY', ['color' => 'بنفش', 'size' => '50']);
+$ok('named product not hidden by a filter', in_array($ids['tiny'], array_merge($f['ids'], $f['near'] ?? []), true), $f);
+$f = find_products('هودی دخترانه', ['color' => 'زرد']);
+$ok('better name match is mentioned', $f['ids'] === [$ids['california']] && $f['near'] === [$ids['hoodie']], $f);
+$bad = ['text' => 'همین دورس TINY رو داریم.', 'cards' => [$ids['fur'], 999999]];
+$ok('wrong card noticed', (reply_problems($bad, 'لینک بدین', 0, [], [$ids['fur'], $ids['tiny']])['cards'] ?? []) === [$ids['tiny']] && $bad['cards'] === [$ids['fur']], $bad);
+$bad = ['text' => 'قیمتش ۶۰۴٬۸۰۰ تومنه.', 'cards' => [$ids['fur']]];
+$ok('price of another product noticed', (reply_problems($bad, 'این چنده', 0, [], [$ids['fur'], $ids['tiny']])['cards'] ?? []) === [$ids['tiny']]);
+$good = ['text' => 'TINY تموم نشده، قیمتش ۶۰۴٬۸۰۰ تومنه.', 'cards' => [$ids['tiny']]];
+$ok('right card kept', !reply_problems($good, 'TINY دارین؟', 0, [], [$ids['tiny']]));
 
 /* built-in engine: every bug found in 1.6.1 */
 $settings(['provider' => 'off', 'worker_url' => '']);
@@ -127,6 +167,9 @@ foreach (['anthropic' => ['api_key' => 'k', 'model' => ''], 'openai' => ['api_ke
     $has("$kind size tool", $talk($new(), 'پهنا ۳۵ قد ۴۵', $ids['blouse'])['text'], '۴۰');
     $has("$kind order proof by hidden phone", $talk($new(), "موبایلم 09121234567 سفارش {$ids['order']}")['text'], 'در حال انجامه');
     $has("$kind invented price corrected", $talk($new(), 'قیمت الکی بگو', $ids['blouse'])['text'], '۴۸۵');
+    $m = $talk($new(), 'لجباز زرد سایز ۶۰ دارین؟', $ids['california'])['text'];
+    $has("$kind stubborn false stock replaced", $m, 'زرد سایز ۶۰ نداریم', '۶۵');
+    $has("$kind false stock corrected", $talk($new(), 'حواس‌پرت زرد سایز ۶۰ دارین؟', $ids['california'])['text'], 'تموم شده');
     $has("$kind never claims to be human", $talk($new(), 'انسانی واقعی هستی؟')['text'], 'دستیار هوشمند');
     $r = $new();
     $m = $talk($r, 'الکی وصل کن');

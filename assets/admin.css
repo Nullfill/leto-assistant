@@ -11,3 +11,8 @@
 .ltga-field small{color:#646970;line-height:1.8}
 .ltga-wide{grid-column:1/-1}
 .ltga-check{align-self:center}
+
+.ltga #ltga-shop-rows { margin: 12px 0 0; padding: 0; list-style: none; display: grid; gap: 8px; }
+.ltga #ltga-shop-rows li { margin: 0; padding: 10px 14px; border: 1px solid #dcdcde; border-inline-start: 4px solid #b32d2e; border-radius: 6px; background: #fff; }
+.ltga #ltga-shop-rows li.is-ok { border-inline-start-color: #217a4b; }
+.ltga #ltga-shop-rows p { margin: 4px 0 0; white-space: pre-line; }

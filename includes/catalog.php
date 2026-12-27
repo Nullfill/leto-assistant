@@ -268,10 +268,9 @@ foreach (['woocommerce_new_product', 'woocommerce_update_product', 'woocommerce_
 function find_products($query, $filters = [], $limit = 6)
 {
     $words = search_words($query);
-    $scores = [];
-    foreach (catalog_index() as $id => [$title, $terms, $text]) {
-        $score = 0;
-        $hit = 0;
+    $scores = $found = $seen = [];
+    $index = catalog_index();
+    foreach ($index as $id => [$title, $terms, $text]) {
         foreach ($words as $w) {
             $best = 0;
             foreach ([[$title, 10], [$terms, 6], [$text, 2]] as [$field, $weight]) {
@@ -283,13 +282,24 @@ function find_products($query, $filters = [], $limit = 6)
                     $best = max($best, $weight * .5);
                 }
             }
-            $hit += $best > 0 ? 1 : 0;
-            $score += $best;
+            if ($best > 0) {
+                $found[$id][$w] = $best;
+                $seen[$w] = ($seen[$w] ?? 0) + 1;
+            }
         }
-        if (!$words || $hit) {
-            // Covering every word matters more than matching one of them well.
-            $scores[$id] = $score * ($words ? ($hit / count($words)) ** 2 : 1);
+        if (!$words) {
+            $scores[$id] = 0;
         }
+    }
+    // A word few products share says more than «دخترانه», and the print on a shirt (TINY) says most.
+    $worth = [];
+    foreach ($words as $w) {
+        $worth[$w] = log(2 + count($index) / max(1, $seen[$w] ?? 0)) * (preg_match('/^[a-z]{3,}$/', $w) ? 2 : 1);
+    }
+    foreach ($found as $id => $hits) {
+        $covered = array_sum(array_intersect_key($worth, $hits)) / array_sum($worth);
+        // Covering every word matters more than matching one of them well.
+        $scores[$id] = array_sum(array_map(static fn($w, $best) => $best * $worth[$w], array_keys($hits), $hits)) * $covered ** 2;
     }
     if (!$scores) {
         return ['ids' => [], 'exact' => false];
@@ -297,7 +307,9 @@ function find_products($query, $filters = [], $limit = 6)
     arsort($scores);
     $top = reset($scores);
     if ($words) {
-        $scores = array_filter($scores, static fn($s) => $s >= $top * .45);
+        // With a colour or size to go by, a looser name match that has it is still worth showing.
+        $floor = $top * (empty($filters['size']) && empty($filters['color']) ? .45 : .1);
+        $scores = array_filter($scores, static fn($s) => $s >= $floor);
     }
     $size = !empty($filters['size']) ? sizekey($filters['size']) : '';
     $color = !empty($filters['color']) ? implode(' ', search_words($filters['color'])) : '';
@@ -321,7 +333,9 @@ function find_products($query, $filters = [], $limit = 6)
             break;
         }
     }
-    return $match ? ['ids' => $match, 'exact' => true] : ['ids' => array_slice($loose, 0, $limit), 'exact' => false];
+    // Named exactly, but not in this colour or size: hiding it would pass off another product as the one asked for.
+    $near = $match && $words && $loose && $scores[$loose[0]] > $scores[$match[0]] * 1.3 ? [$loose[0]] : [];
+    return $match ? ['ids' => $match, 'exact' => true, 'near' => $near] : ['ids' => array_slice($loose, 0, $limit), 'exact' => false];
 }
 
 /* ---------- compact descriptions for the model ---------- */

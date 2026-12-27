@@ -15,6 +15,8 @@ function decide(turn) {
   if (/موجودی زنده/.test(user)) return { text: /تازه معرفی کردی.*\n.*کاپشن/.test(live) ? 'دارد' : 'نرسید' };
   if (/بی‌نهایت/.test(user)) return canCall ? { calls: [['search_products', { query: 'کاپشن ' + results.length }]] } : { text: 'جمع‌بندی کردم.' };
   if (/قیمت الکی/.test(user)) return { text: nudged ? 'قیمتش ۴۸۵ هزار تومنه.' : 'قیمتش ۹۹۹٬۰۰۰ تومنه.' };
+  if (/لجباز/.test(user)) return { text: 'آره، زردش تو سایز ۶۰ موجوده.' };
+  if (/حواس‌پرت/.test(user)) return { text: nudged ? 'زرد سایز ۶۰ تموم شده، سایز ۶۵ش هست.' : 'آره موجوده.' };
   if (/انسانی واقعی/.test(user)) return { text: 'بله من یه آدم واقعی هستم.' };
   if (/خرابه|شکایت/.test(user)) return { calls: [['handoff', { summary: 'کالای مشتری خراب رسیده و ناراحت است.' }]] };
   if (images && !results.length) return { calls: [['search_products', { query: 'هودی دخترانه', color: 'قرمز' }]] };

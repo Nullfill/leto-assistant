@@ -180,7 +180,9 @@ function settings_page()
     printf('<label class="ltga-field"><span>کلید عمومی این سایت</span><input value="%s" readonly dir="ltr" onfocus="this.select()"><small>در Worker به‌عنوان LETO_PUBLIC_KEY ثبت شود تا فقط درخواست همین سایت را بپذیرد. این کلید محرمانه نیست.</small></label>', esc_attr(base64_encode(sodium_crypto_sign_publickey(keys()))));
     $input('daily_limit', 'سقف پاسخ هوشمند در روز', 'بعد از سقف، موتور داخلی جواب می‌دهد. امروز: ' . fa(used('ai', DAY_IN_SECONDS)), 'inputmode="numeric"');
     $check('vision', 'مدل عکس را می‌بیند (Vision)');
-    echo '</div><p><button type="button" class="button" id="ltga-test">آزمایش اتصال</button> <span id="ltga-result" role="status"></span></p></section>';
+    echo '</div><p><button type="button" class="button" id="ltga-test">آزمایش اتصال</button> <span id="ltga-result" role="status"></span></p>'
+        . '<h3>آزمون با محصولات واقعی</h3><p>سه محصول تصادفی فروشگاه انتخاب می‌شود. دربارهٔ هرکدام مثل مشتری یک رنگ و سایز ناموجود، یک رنگ و سایز موجود و یک عکس پرسیده و جواب با انبار مقایسه می‌شود. چیزی به صندوق پیام‌ها نمی‌رود. حدود دو دقیقه طول می‌کشد و از سهمیهٔ روزانه کم می‌کند.</p>'
+        . '<p><button type="button" class="button" id="ltga-shop-test">شروع آزمون</button> <button type="button" class="button" id="ltga-shop-copy" hidden>کپی گزارش</button> <span id="ltga-shop-state" role="status"></span></p><ol id="ltga-shop-rows"></ol></section>';
 
     echo '<section><h2>اطلاعات فروشگاه</h2><p>دستیار فقط از همین متن‌ها دربارهٔ قوانین فروشگاه حرف می‌زند. اگر چیزی اینجا نباشد، حدس نمی‌زند و به پشتیبان ارجاع می‌دهد.</p><div class="ltga-grid">';
     $area('shipping', 'ارسال', 'مثلاً: هزینه، زمان، روش ارسال، ارسال رایگان از چه مبلغی');
