@@ -64,6 +64,19 @@ function shop_test_photo($p)
     return $name;
 }
 
+/** What the answer tells the customer about the colour and size asked: true for available. */
+function shop_test_grade($p, $step, $text)
+{
+    $claims = stock_claims($text, $step['q'], [$p]);
+    foreach ($claims as [$color, $size, $yes]) {
+        if (($color === '' || same_color($color, $step['color'])) && ($size === '' || $size === $step['size'])) {
+            return $yes;
+        }
+    }
+    // «نه، بنفشش فقط ۴۵ و ۵۰ هست» says no by naming what there is.
+    return !$claims && !preg_match(SAYS_NO, norm($text)) && !preg_match('/^نه(?!\pL)/u', norm($text));
+}
+
 function shop_test_step($step)
 {
     global $wpdb;
@@ -90,12 +103,9 @@ function shop_test_step($step)
         $ok = in_array($step['id'], $reply['cards'], true);
         $why = $ok ? 'کارت همان محصول را داد.' : ($names ? 'کارت محصول دیگری را داد: ' . implode('، ', $names) : 'کارت محصول را نداد.');
     } else {
-        // Graded from the answer itself, apart from the check that ran before sending.
-        $v = norm($reply['text']);
         $what = $step['color'] . ' سایز ' . size_label($step['size']);
         $yes = pair_in_stock($p, norm($step['color']), $step['size']);
-        $said = array_values(array_filter(stock_claims($reply['text'], $step['q'], [$p]), static fn($c) => ($c[0] === '' || same_color($c[0], $step['color'])) && ($c[1] === '' || $c[1] === $step['size'])));
-        $ok = $said ? $said[0][2] === $yes : ($yes ? !preg_match(SAYS_NO, $v) : (bool) preg_match(SAYS_NO, $v));
+        $ok = shop_test_grade($p, $step, $reply['text']) === $yes;
         $why = "در انبار: $what " . ($yes ? 'موجود است.' : 'موجود نیست.');
     }
     return $row + ['ok' => $ok, 'text' => $reply['text'], 'why' => $why];

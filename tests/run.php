@@ -84,6 +84,9 @@ foreach ([
     $wrong = false_claims($line, $q, [$cal], $cal);
     $ok("claim: $line", (bool) $wrong === $bad, $wrong);
 }
+foreach (['نه، زردش فقط تو سایز ۶۵ هست. سایز ۶۰ رو صورتیش رو داریم.' => false, 'زردش تو سایز ۶۵ موجوده.' => false, 'آره، موجوده.' => true, 'زرد سایز ۶۰ داریم.' => true, 'سایز ۶۰ زردش تموم شده.' => false] as $line => $want) {
+    $ok("grade: $line", shop_test_grade($cal, ['color' => 'زرد', 'size' => '60', 'q' => 'زرد سایز ۶۰ دارین؟'], $line) === $want);
+}
 $ok('notes removed', without_notes("پرسیده «زرد چی؟» یعنی محصول (شناسه ۵۳). in_stock: [...]\nپاسخ: زردش سایز ۶۵ هست.") === 'زردش سایز ۶۵ هست.');
 $ok('notes without an answer rejected', without_notes('مشتری پرسیده زرد دارد یا نه. اطلاعات زنده را ببینیم') === '');
 $ok('plain answer untouched', without_notes('سفارشتون تو راهه، شماره سفارش ۵۳ هست.') === 'سفارشتون تو راهه، شماره سفارش ۵۳ هست.');
