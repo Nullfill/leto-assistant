@@ -1,0 +1,97 @@
+// node tests/worker.mjs : the Worker accepts only fresh requests signed by the shop.
+import assert from 'node:assert';
+import fs from 'node:fs';
+const src = fs.readFileSync(new URL('../worker/index.js', import.meta.url), 'utf8');
+const worker = (await import('data:text/javascript,' + encodeURIComponent(src))).default;
+const pair = await crypto.subtle.generateKey({ name: 'Ed25519' }, true, ['sign', 'verify']);
+const b64 = buf => Buffer.from(buf).toString('base64');
+let fail = null;
+const env = { LETO_PUBLIC_KEY: b64(await crypto.subtle.exportKey('raw', pair.publicKey)), AI: { run: async (model, input) => { if (fail) throw new Error(fail); return { choices: [{ message: { content: model + input.messages.length } }] }; } } };
+const call = async (body, tamper = '') => {
+  const raw = JSON.stringify(body);
+  const sign = b64(await crypto.subtle.sign('Ed25519', pair.privateKey, new TextEncoder().encode(raw)));
+  return worker.fetch(new Request('https://x/', { method: 'POST', headers: { 'x-leto-signature': sign }, body: raw + tamper }), env);
+};
+const now = Math.floor(Date.now() / 1000), chat = { messages: [{ role: 'user', content: 'x' }] };
+assert.equal((await call({ time: now, chat })).status, 200);
+assert.equal((await call({ time: now, chat }, ' ')).status, 401);
+assert.equal((await call({ time: now - 600, chat })).status, 401);
+assert.equal((await call({ time: now })).status, 400);
+assert.equal((await worker.fetch(new Request('https://x/', { method: 'POST', body: '{}' }), env)).status, 401);
+assert.equal((await worker.fetch(new Request('https://x/'), env)).status, 405);
+fail = 'you have used up your daily free allocation of 10,000 neurons';
+assert.equal((await call({ time: now, chat })).status, 402);
+
+// Google first, then its reserve, then Cloudflare; paused models are skipped.
+const fresh = async () => (await import('data:text/javascript,' + encodeURIComponent(src + '//' + Math.random()))).default;
+const seen = [];
+let google = () => Response.json({ choices: [{ message: { content: 'g' } }] });
+globalThis.fetch = async (url, init) => { const b = JSON.parse(init.body); seen.push(b); return google(b); };
+const ask = async (w, c = chat) => {
+  const raw = JSON.stringify({ time: now, chat: c });
+  const sign = b64(await crypto.subtle.sign('Ed25519', pair.privateKey, new TextEncoder().encode(raw)));
+  return w.fetch(new Request('https://x/', { method: 'POST', headers: { 'x-leto-signature': sign }, body: raw }), { ...env, GEMINI_KEY: 'k' });
+};
+const quota = Response.json.bind(null, [{ error: { message: 'Please retry in 38.1s.' } }], { status: 429 });
+let w = await fresh();
+assert.equal((await (await ask(w)).json()).model, 'gemini-3.5-flash-lite');
+google = b => b.model.includes('3.5') ? quota() : Response.json({ choices: [{ message: { content: 'g' } }] });
+assert.equal((await (await ask(w)).json()).model, 'gemini-3.1-flash-lite');
+seen.length = 0;
+await ask(w);
+assert.deepEqual(seen.map(b => b.model), ['gemini-3.1-flash-lite']);
+google = () => { throw new Error('down'); };
+fail = null;
+assert.match((await (await ask(await fresh())).json()).model, /^@cf\//);
+fail = 'daily free allocation';
+let res = await ask(await fresh());
+assert.equal(res.status, 502);
+assert.ok(!(await res.text()).includes('"k"'));
+google = quota;
+assert.equal((await ask(await fresh())).status, 429);
+
+// Tool signatures: kept for Gemini, supplied when another model made the call, hidden from Cloudflare.
+const calls = c => ({ messages: [...chat.messages, { role: 'assistant', tool_calls: [{ id: 'a', type: 'function', function: { name: 'f', arguments: '{}' }, ...c }] }, { role: 'tool', tool_call_id: 'a', content: '1' }] });
+google = () => Response.json({ choices: [{ message: { content: 'g' } }] });
+seen.length = 0;
+await ask(await fresh(), calls({ extra_content: { google: { thought_signature: 'real' } } }));
+await ask(await fresh(), calls({}));
+assert.deepEqual(seen.map(b => b.messages[1].tool_calls[0].extra_content.google.thought_signature), ['real', 'skip_thought_signature_validator']);
+fail = null;
+let given;
+env.AI.run = async (m, input) => { given = input; return { choices: [{ message: { content: 'c' } }] }; };
+google = quota;
+await ask(await fresh(), calls({ extra_content: { google: {} } }));
+assert.ok(!JSON.stringify(given).includes('extra_content'));
+// Pieces: any order, checked against their name, gzipped questions, and a question that is itself a blob.
+const zlib = await import('node:zlib');
+const cryptoNode = await import('node:crypto');
+const { BlobStore } = await import('data:text/javascript,' + encodeURIComponent(src));
+const objects = new Map();
+env.BLOBS = { idFromName: n => n, get: n => ({ fetch: (u, i) => { if (!objects.has(n)) { const m = new Map(); objects.set(n, new BlobStore({ storage: { put: async o => { for (const k in o) m.set(k, o[k]); }, get: async k => m.get(k), setAlarm: async () => {}, deleteAll: async () => m.clear() } })); } return objects.get(n).fetch(new Request(u, i)); } }) };
+const sendRaw = async raw => (await fresh()).fetch(new Request('https://x/', { method: 'POST', headers: { 'x-leto-signature': b64(await crypto.subtle.sign('Ed25519', pair.privateKey, raw)) }, body: raw }), { ...env, GEMINI_KEY: 'k' });
+const sha = b => cryptoNode.createHash('sha256').update(b).digest('hex');
+const piece = (hash, i, n, data, time = now) => Buffer.concat([Buffer.from('LTG1' + JSON.stringify({ time, put: hash, i, n }) + '\n'), data]);
+const photo = cryptoNode.randomBytes(25000);
+const cut = [photo.subarray(0, 10000), photo.subarray(10000, 20000), photo.subarray(20000)];
+const question = { time: now, chat: { messages: [{ role: 'user', content: [{ type: 'image_url', image_url: { url: 'ltg-blob:' + sha(photo) } }] }] } };
+const packed = zlib.gzipSync(JSON.stringify(question));
+google = () => Response.json({ choices: [{ message: { content: 'g' } }] });
+res = await sendRaw(packed);
+assert.equal(res.status, 409);
+assert.deepEqual((await res.json()).missing, [sha(photo)]);
+for (const i of [2, 0]) assert.equal((await sendRaw(piece(sha(photo), i, 3, cut[i]))).status, 200);
+assert.equal((await sendRaw(packed)).status, 409);
+assert.equal((await sendRaw(piece(sha(photo), 1, 3, cut[1]))).status, 200);
+seen.length = 0;
+assert.equal((await sendRaw(packed)).status, 200);
+assert.equal(seen[0].messages[0].content[0].image_url.url, 'data:image/jpeg;base64,' + photo.toString('base64'));
+await sendRaw(piece(sha(packed), 0, 1, packed));
+assert.equal((await sendRaw(zlib.gzipSync(JSON.stringify({ time: now, blob: sha(packed) })))).status, 200);
+await sendRaw(piece(sha('other'), 0, 1, Buffer.from('forged')));
+assert.equal((await sendRaw(Buffer.from(JSON.stringify({ time: now, blob: sha('other') })))).status, 409);
+assert.equal((await sendRaw(piece(sha(photo), 0, 3, cut[0], now - 999))).status, 401);
+assert.equal((await sendRaw(piece(sha(photo), 5, 3, cut[0]))).status, 400);
+env.LETO_PUBLIC_KEY = 'AAAA, ' + env.LETO_PUBLIC_KEY;
+assert.equal((await sendRaw(packed)).status, 200);
+console.log('worker ok');

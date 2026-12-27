@@ -1,0 +1,14 @@
+{
+  "name": "leto-assistant-ai",
+  "main": "index.js",
+  "compatibility_date": "2026-12-01",
+  "ai": { "binding": "AI" },
+  "durable_objects": { "bindings": [{ "name": "BLOBS", "class_name": "BlobStore" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["BlobStore"] }],
+  // Run in Europe wherever the shop is hosted: Google does not answer from every location.
+  "placement": { "region": "aws:eu-central-1" },
+  "observability": { "enabled": true },
+  // Keep values that were set in the dashboard.
+  "keep_vars": true
+  // The Google key is a secret: npx wrangler secret put GEMINI_KEY
+}

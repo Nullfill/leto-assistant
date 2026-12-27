@@ -1,6 +1,7 @@
 <?php
 namespace LetoGuide;
 defined('ABSPATH')||exit;
+const POST_SLOTS=['ltg_post_a','ltg_post_b','ltg_post_c','ltg_post_d'];
 function parcel_code($raw){
  $s=strtoupper(norm($raw));
  if(preg_match('/(?<![A-Z0-9])([A-Z]{2}\d{9}[A-Z]{2}|\d{24}|\d{14}|\d{13})(?![A-Z0-9])/D',$s,$m))return $m[1];
@@ -8,9 +9,6 @@ function parcel_code($raw){
  $s=str_replace(' ','',$m[1]);if(in_array(strlen($s),[13,14,24],true))return $s;
  }
  return '';
-}
-function parcel_question($q){
- return parcel_code($q)!==''||preg_match('/سفارش|مرسوله|پیگیری|رهگیری|بارکد|کد پست(?!ی)|بسته.{0,14}(کج|رسید|ارسال|شد)|پست.{0,8}(کج|رسید|شد)|ارسال شد/u',$q);
 }
 function post_text($node){
  return $node?trim(preg_replace('/\s+/u',' ',sanitize_text_field($node->textContent))):'';
@@ -91,7 +89,7 @@ function postal_http($ch,$path,$form=null){
  }
  curl_setopt_array($ch,[
   CURLOPT_URL=>'https://tracking.post.ir/'.$path,CURLOPT_HTTPHEADER=>$headers,
-  CURLOPT_REFERER=>'https://tracking.post.ir/',CURLOPT_USERAGENT=>'LetoGuide/1.4.2',
+  CURLOPT_REFERER=>'https://tracking.post.ir/',CURLOPT_USERAGENT=>'LetoGuide/'.VERSION,
   CURLOPT_HTTP_VERSION=>CURL_HTTP_VERSION_1_1,CURLOPT_FOLLOWLOCATION=>false,
   CURLOPT_SSL_VERIFYPEER=>true,CURLOPT_SSL_VERIFYHOST=>2,
   CURLOPT_CAINFO=>ABSPATH.WPINC.'/certificates/ca-bundle.crt',
@@ -129,11 +127,14 @@ function postal_check($ch,$token,$code,$digits){
 function postal_run($key,$code){
  global $wpdb;
  $slot='';
- foreach(['ltg_post_a','ltg_post_b'] as $name){
+ // One person can hold one line at a time, so nobody can occupy all of them.
+ $mine='ltg_'.md5(DB_NAME.$wpdb->prefix.ip_key());
+ if((int)$wpdb->get_var($wpdb->prepare('SELECT GET_LOCK(%s,3)',$mine))!==1)return [429,null];
+ foreach(POST_SLOTS as $name){
   $lock='ltg_'.md5(DB_NAME.$wpdb->prefix.$name);
   if((int)$wpdb->get_var($wpdb->prepare('SELECT GET_LOCK(%s,0)',$lock))===1){$slot=$name;break;}
  }
- if(!$slot)return [429,null];
+ if(!$slot){$wpdb->get_var($wpdb->prepare('SELECT RELEASE_LOCK(%s)',$mine));return [429,null];}
  try{
   $ch=curl_init();
   [$token,$pic]=postal_session($ch);
@@ -156,11 +157,12 @@ function postal_run($key,$code){
   unset($ch);
   $wpdb->query($wpdb->prepare("DELETE FROM $wpdb->options WHERE option_name=%s AND LEFT(option_value,64)=%s",$slot,$key));
   $wpdb->get_var($wpdb->prepare('SELECT RELEASE_LOCK(%s)',$lock));
+  $wpdb->get_var($wpdb->prepare('SELECT RELEASE_LOCK(%s)',$mine));
  }
 }
 function postal_exchange($key,$mode,$digits){
  global $wpdb;
- $where=$wpdb->prepare("option_name IN ('ltg_post_a','ltg_post_b') AND LEFT(option_value,70)=%s",$key.'|data:');
+ $where=$wpdb->prepare("option_name IN ('".implode("','",POST_SLOTS)."') AND LEFT(option_value,70)=%s",$key.'|data:');
  if($mode==='pic'){
   $pic=$wpdb->get_var("SELECT SUBSTRING(option_value,66) FROM $wpdb->options WHERE $where");
   return [200,['pic'=>$pic?:'']];
@@ -180,8 +182,7 @@ function postal_ajax(){
  if(session_status()===PHP_SESSION_ACTIVE)session_write_close();
  try{
   if($mode==='run'){
-   $ip='ltg_rr_'.hash_hmac('sha256',($_SERVER['REMOTE_ADDR']??'').gmdate('YmdHi'),wp_salt());
-   $n=(int)get_transient($ip);if($n>=5)wp_send_json_error(null,429);set_transient($ip,$n+1,70);
+   if(!allow('parcel|'.ip_key(),5,60))wp_send_json_error(null,429);
    [$status,$data]=postal_run($key,$code);
   }else [$status,$data]=postal_exchange($key,$mode,norm(incoming('digits')));
  }catch(\UnexpectedValueException $error){$status=409;}

@@ -1,0 +1,13 @@
+.ltga{max-width:960px}
+.ltga section{margin:18px 0;padding:4px 22px 20px;background:#fff;border:1px solid #dfe5e2;border-radius:12px}
+.ltga section h2{margin:18px 0 6px;font-size:16px}
+.ltga section>p{max-width:70ch;color:#50575e;line-height:1.9}
+.ltga-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:16px 24px;margin-top:14px}
+.ltga-field{display:flex;flex-direction:column;gap:5px}
+.ltga-field>span{font-weight:600}
+.ltga-field input,.ltga-field textarea,.ltga-field select{width:100%;max-width:none;min-height:40px;padding:4px 10px;border-radius:7px}
+.ltga-field textarea{line-height:1.9;padding:8px 10px}
+.ltga-field input[type=color]{width:72px;padding:3px}
+.ltga-field small{color:#646970;line-height:1.8}
+.ltga-wide{grid-column:1/-1}
+.ltga-check{align-self:center}

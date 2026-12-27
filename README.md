@@ -1,31 +1,60 @@
-# Leto Assistant
+# راهنمای خرید لیتو ۲٫۳
 
-Persian shopping assistant for WordPress and WooCommerce. This is a standalone public source snapshot of the plugin based on 1.6.1. The live store configuration, WordPress database, conversations, theme and external workers are excluded.
+دستیار هوشمند و صندوق پشتیبانی برای فروشگاه ووکامرس. موجودی، قیمت، سایز، سفارش و عکس مشتری را در یک گفت‌وگو جواب می‌دهد و هر وقت لازم باشد گفت‌وگو را به پشتیبان انسانی می‌سپارد.
 
-## Development
+نیازمندی: PHP 8.0 به بالا، وردپرس و ووکامرس.
 
-Clone into wp-content/plugins/leto-assistant on a staging installation with WooCommerce, PHP 8.2, mbstring, sodium, cURL and DOM. Activate the plugin in WordPress. Use synthetic data for testing. Do not replace a configured live plugin with this snapshot without restoring its settings.
+## نصب
+1. فایل zip را از «افزونه‌ها ← افزودن ← بارگذاری» نصب و فعال کنید.
+2. در «پشتیبانی لیتو ← تنظیمات» متن ارسال، تعویض و پرداخت را بنویسید. دستیار فقط همین‌ها را به مشتری می‌گوید.
+3. سرویس هوش مصنوعی را انتخاب و «آزمایش اتصال» را بزنید.
 
-- leto-assistant.php registers the widget, WooCommerce queries and AJAX entry points.
-- support.php handles the conversation, staff handoff, message storage and the admin inbox.
-- dialogue.php handles context, preference questions and variant follow-ups.
-- sizing.php reads measurements and resolves size questions.
-- guide.js and guide.css render the customer widget. inbox.js and inbox.css render the staff inbox.
-- parcel.php handles Iran Post tracking. A submitted barcode goes to the postal service.
-- telegram.php implements the signed support bridge client.
+بدون هوش مصنوعی هم موتور داخلی موجودی، قیمت، سایز، جست‌وجو و سفارش را جواب می‌دهد؛ گفت‌وگوی آزاد و فهم عکس نیاز به هوش مصنوعی دارد. اگر سرویس قطع شود یا سهمیه تمام شود، همین موتور ادامه می‌دهد.
 
-## Integrations
+## سرویس هوش مصنوعی
+| گزینه | چه لازم دارد |
+|---|---|
+| Google AI Studio، مستقیم | کلید API؛ هاست باید به Google دسترسی داشته باشد. مدل پیش‌فرض `gemini-3.5-flash-lite` |
+| پل Cloudflare | آدرس Worker. کلیدی روی سایت نمی‌ماند |
+| Claude | کلید API |
+| سازگار با OpenAI | آدرس پایه، کلید و نام مدل |
 
-AI and Telegram calls are disabled until configured. The phone link is hidden by default. Set these optional constants in wp-config.php outside this repository. Use your own trusted services and test accounts.
+### پل Cloudflare (پیشنهادی)
+سایت ← Worker ← Google AI Studio، و اگر Google جواب نداد ← مدل‌های خود Cloudflare. سایت فقط با Worker حرف می‌زند و کلید Google روی هاست نمی‌ماند.
 
-    define('LETO_AI_ENDPOINT', '');
-    define('LETO_TELEGRAM_BRIDGE', '');
-    define('LETO_SUPPORT_PHONE', '');
+| متغیر Worker | کار |
+|---|---|
+| `LETO_PUBLIC_KEY` | «کلید عمومی این سایت» از تنظیمات افزونه. Worker فقط درخواست امضاشدهٔ همین سایت را می‌پذیرد |
+| `GEMINI_KEY` | کلید Google AI Studio، از نوع **Secret**. بدون آن فقط مدل Cloudflare جواب می‌دهد |
+| `GEMINI_MODELS` | اختیاری؛ پیش‌فرض `gemini-3.5-flash-lite,gemini-3.1-flash-lite` به همین ترتیب |
+| `MODEL` | اختیاری؛ مدل Workers AI |
+| `THINKING` | اختیاری؛ `1` استدلال پنهان مدل Cloudflare را روشن می‌کند (کندتر و پرمصرف‌تر) |
 
-The endpoints expect compatible signed JSON handlers, not generic model or Telegram API URLs. The plugin derives its signing key locally from WordPress salts. Never commit salts, bot credentials or customer data. Review data flows before enabling the services.
+نصب از صفر:
+```bash
+cd worker && npx wrangler deploy && npx wrangler secret put GEMINI_KEY
+```
+در تنظیمات افزونه سرویس را «پل Cloudflare» بگذارید، «نام مدل» را خالی کنید و «آزمایش اتصال» را بزنید؛ نام مدلی که جواب داده نشان داده می‌شود. Worker نسخهٔ ۱ با این نسخه سازگار نیست.
 
-Catalog suggestions depend on the theme function leto_small_size and the /leto/v1/suggestions REST route. Chart parsing depends on leto_fit_rows. Supply compatible implementations or mocks when developing outside the store.
+بعضی هاست‌ها درخواست خروجی بزرگ‌تر از حدود ۱۵ کیلوبایت را گم می‌کنند. برای همین متن فشرده می‌شود و عکس در تکه‌های ۱۰ کیلوبایتی امضاشده می‌رود. تکه‌ها حداکثر یک ساعت در Durable Object همان Worker می‌مانند. «آزمایش اتصال» یک عکس واقعی هم می‌فرستد.
 
-## Smoke tests
+اگر سرویس دیگری را انتخاب کنید و آدرس پل هم پر باشد، پل پشتیبان آن می‌شود. در نهایت موتور داخلی جواب می‌دهد.
 
-Use a test product with purple in size 35 and cream in size 40. Ask «بنفش سایز ۳۵ دارید؟», then «۴۰ چی؟», then «کرم چی؟». Check that color and size stay paired. Switch products and check that the choice resets. Also check that «قرمز» stays visible but «رمز ورود» is redacted. Test handoff with two separate sessions and a mock bridge.
+## ثابت‌های اختیاری wp-config.php
+`LETO_AI_KEY`، `LETO_AI_ENDPOINT`، `LETO_TELEGRAM_BRIDGE`، `LETO_SUPPORT_PHONE`
+
+## حریم خصوصی
+- شمارهٔ کارت، شبا و رمز پیش از ذخیره حذف می‌شود.
+- تلفن، ایمیل و نشانی برای هوش مصنوعی فرستاده نمی‌شود، ولی پشتیبان آن را می‌بیند.
+- گفت‌وگو و عکس بعد از ۷ روز پاک می‌شود. اطلاعات مکانی عکس هنگام دریافت حذف می‌شود.
+- سفارش مهمان فقط با شمارهٔ سفارش و موبایل ثبت‌شده روی همان سفارش نشان داده می‌شود.
+- دستیار خودش را انسان معرفی نمی‌کند.
+
+## تست
+روی یک سایت آزمایشی (نه سایت اصلی؛ محصول نمونه می‌سازد):
+```bash
+wp eval-file tests/seed.php
+node tests/mock-ai.mjs &
+wp eval-file tests/run.php
+node tests/worker.mjs
+```

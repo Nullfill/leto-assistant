@@ -1,7 +1,7 @@
 <?php
 namespace LetoGuide;
 defined('ABSPATH')||exit;
-define(__NAMESPACE__ . '\TELEGRAM_BRIDGE', defined('LETO_TELEGRAM_BRIDGE') ? trim((string)constant('LETO_TELEGRAM_BRIDGE')) : '');
+define(__NAMESPACE__ . '\TELEGRAM_BRIDGE', trim((string)setting('telegram_bridge')));
 function tg_ticket($room,$start){
  return substr(hash_hmac('sha256','telegram|'.$room.'|'.$start,wp_salt('auth')),0,32);
 }
@@ -29,17 +29,18 @@ function tg_ready(){
  set_transient('ltg_tg_ready',$ok?'yes':'no',$ok?300:30);
  return $ok;
 }
-function tg_notify($room,$start,$mid,$pid,$body){
- if(!tg_ready())return false;
+function tg_notify($room,$start,$mid,$pid,$body,$photo=''){
+ if(!TELEGRAM_BRIDGE||!tg_ready())return false;
  $uid=get_current_user_id();
  $name=$uid?trim(get_user_meta($uid,'first_name',true).' '.get_user_meta($uid,'last_name',true)):'';
  $name=mb_substr(sanitize_text_field($name),0,65);
  $who=$uid?'مشتری #'.$uid.' · '.preg_replace('/\pN{5,}/u','…',$name):'مهمان';
  $title=$pid?mb_substr(sanitize_text_field(get_the_title($pid)),0,110):'';
- $text=$who.($title?"\nمحصول · ".$title:'')."\nپیام مشتری\n".$body;
+ $text=$who.($title?"\nمحصول · ".$title:'')."\nپیام مشتری\n".$body.($photo?"\nعکس مشتری · ".photo_url($photo,2*DAY_IN_SECONDS):'');
  return tg_call(['op'=>'push','ticket'=>tg_ticket($room,$start),'ref'=>$mid,'text'=>$text]);
 }
 function tg_sync($room){
+ if(!TELEGRAM_BRIDGE)return;
  global $wpdb;$t=table();$start=tg_session($room);
  if(!$start)return;
  $ticket=tg_ticket($room,$start);
